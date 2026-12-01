@@ -165,7 +165,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-      - uses: casperdcl/deploy-pypi@bd0b9121435bb46ecf54c7b2360c20cc4512b730 # v2.5.1
+      - uses: casperdcl/deploy-pypi@8f3dcf77ac6edd4cb41852ac4f79ebe4af772d59 # v3.0.1
         with:
           password: ${{ secrets.PYPI_API_TOKEN }}
           build: true
