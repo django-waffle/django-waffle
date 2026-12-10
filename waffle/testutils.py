@@ -34,6 +34,8 @@ class _overrider(TestContextDecorator, Generic[_T]):
         self.old_value = self.get_value()
         if self.old_value != self.active:
             self.update(self.active)
+        else:
+            self.obj.flush()
 
     def disable(self) -> None:
         if self.created:
