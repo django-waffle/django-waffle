@@ -2,7 +2,7 @@ from decimal import Decimal
 
 from django.contrib.auth.models import AnonymousUser
 from django.db import transaction
-from django.test import TransactionTestCase, RequestFactory, TestCase
+from django.test import TransactionTestCase, RequestFactory, TestCase, override_settings
 
 import waffle
 from waffle.testutils import override_switch, override_flag, override_sample
@@ -102,6 +102,15 @@ class OverrideSwitchTestCase(OverrideSwitchMixin, TestCase):
     """
     Run tests with Django TestCase
     """
+
+    @override_settings(WAFFLE_SWITCH_DEFAULT=True)
+    def test_override_flushes_cached_missing_switch(self):
+        assert waffle.switch_is_active('missing_switch')
+
+        with override_switch('missing_switch', active=False):
+            assert not waffle.switch_is_active('missing_switch')
+
+        assert waffle.switch_is_active('missing_switch')
 
 
 class OverrideSwitchTransactionTestCase(OverrideSwitchMixin, TransactionTestCase):
