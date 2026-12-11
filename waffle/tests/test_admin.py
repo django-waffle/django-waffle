@@ -111,6 +111,16 @@ class FlagAdminTests(TestCase):
 
         self.assertEqual(actions.keys(), {"delete_individually"})
 
+    @unittest.skipIf(django_version < (6, 1), "action_location was added in Django 6.1")
+    def test_flag_actions_follow_action_location(self):
+        from django.contrib.admin.options import ActionLocation  # noqa: PLC0415
+
+        request = FakeRequest()
+        request.user.user_permissions.add(Permission.objects.get(codename="change_flag"))
+        actions = self.flag_admin.get_actions(request, action_location=ActionLocation.CHANGE_FORM)
+
+        self.assertEqual(actions.keys(), set())
+
     def test_model_can_be_registered_by_default(self):
         config = get_setting("ENABLE_ADMIN_PAGES")
         _register_model_to_admin_site(admin_site=self.site, config_setting=config, model=Flag)
