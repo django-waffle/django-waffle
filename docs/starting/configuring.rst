@@ -75,7 +75,9 @@ behavior.
     Whether to set the ``secure`` flag on cookies. Defaults to ``True``.
 
 ``WAFFLE_COOKIE_HTTPONLY``
-    Whether to set the ``httponly`` flag on cookies. Defaults to ``True``.
+    Whether to set the ``httponly`` flag on cookies, which hides them from
+    JavaScript. Defaults to ``True``. Set it to ``False`` if your own
+    JavaScript reads or writes Waffle cookies.
 
 ``WAFFLE_CACHE_PREFIX``
     Waffle tries to store objects in cache pretty aggressively. If you
