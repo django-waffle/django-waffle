@@ -69,3 +69,12 @@ class MiddlewareTests(TestCase):
         resp = self.process_flag_and_testing_cookies()
         assert not resp.cookies['dwf_foo']['secure']
         assert resp.cookies['dwf_foo']['httponly'] is True
+
+    def test_testing_cookie_secure_by_default(self):
+        resp = self.process_flag_and_testing_cookies()
+        assert resp.cookies['dwft_bar']['secure'] is True
+
+    @override_settings(WAFFLE_SECURE=False)
+    def test_testing_cookie_secure_opt_out(self):
+        resp = self.process_flag_and_testing_cookies()
+        assert not resp.cookies['dwft_bar']['secure']
