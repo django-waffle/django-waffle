@@ -2,6 +2,23 @@
 Waffle Changelog
 ================
 
+v6.0.0
+======
+- [BREAKING] Dropped support for Django 4.2, 5.0, and 5.1 (#567, #600)
+- [BREAKING] Dropped support for Python 3.10 (#611)
+- [BREAKING] ``is_active_for_user`` returns False when ``everyone`` is False, even if the user or one of their groups is listed on the flag (#574)
+- [BREAKING] Flag (``dwf_*``) and testing (``dwft_*``) cookies are HttpOnly by default. Set ``WAFFLE_COOKIE_HTTPONLY = False`` if your JavaScript reads or writes them (#601)
+- [BREAKING] Testing cookies honor ``WAFFLE_SECURE`` (default True), so testing-mode overrides no longer persist over plain HTTP unless ``WAFFLE_SECURE = False`` (#602)
+- Added support for Django 6.0 and 6.1 (#608, #611)
+- Added support for Python 3.14 and 3.15 (#611)
+- Added ``swappable`` to historical migrations, so swapped flag, switch and sample models no longer create unused ``waffle_*`` tables (#576)
+- Fixed N+1 queries in ``Flag.get_all()`` by batch-fetching and warming user/group caches (#591, #592)
+- Fixed stale flag cache after clearing a flag's users or groups, from either side of the relation (#577)
+- Fixed a 500 in the admin raw-id widget for invalid primary keys (#560)
+- Fixed view decorators and middleware rejecting ``StreamingHttpResponse`` and other ``HttpResponseBase`` responses in type hints (#597)
+- Fixed ``override_flag``, ``override_switch`` and ``override_sample`` not flushing the cache when the value is unchanged (#609)
+- The Jinja2 extension requires Jinja2 3.0 or later (#614)
+
 v5.0.0
 ======
 - Updated documentation
