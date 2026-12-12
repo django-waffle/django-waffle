@@ -1,4 +1,4 @@
-from django.http import HttpResponse
+from django.http import HttpResponse, StreamingHttpResponse
 from django.test import RequestFactory, TestCase
 
 from waffle.middleware import WaffleMiddleware
@@ -46,3 +46,10 @@ class MiddlewareTests(TestCase):
             cookie = f'dwft_{k}'
             assert str(self.request.waffle_tests[k]) == resp.cookies[cookie].value
             assert not resp.cookies[cookie]['max-age']
+
+    def test_streaming_response(self):
+        self.request.waffles = {'foo': [True, False]}
+        resp = StreamingHttpResponse(['content'])
+        resp = self.middleware.process_response(self.request, resp)
+        assert isinstance(resp, StreamingHttpResponse)
+        assert resp.cookies['dwf_foo'].value == 'True'
