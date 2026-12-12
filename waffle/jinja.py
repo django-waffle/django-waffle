@@ -1,14 +1,8 @@
+from jinja2 import pass_context
 from jinja2.ext import Extension
 
 from waffle import flag_is_active, sample_is_active, switch_is_active
 from waffle.views import _generate_waffle_js
-
-
-try:
-    from jinja2 import pass_context
-except ImportError:
-    # NOTE: We can get rid of this when we stop supporting Jinja2 < 3.
-    from jinja2 import contextfunction as pass_context  # type: ignore
 
 
 @pass_context

@@ -50,16 +50,12 @@ Add ``waffle`` to the ``INSTALLED_APPS`` setting, and
 Jinja Templates
 ---------------
 
-.. versionchanged:: 0.19
-If you are using Jinja2 templates, the ``django-jinja`` dependency is currently
-unavailable with django 3.0 and greater; 2.x versions are compatible as well as 1.11.
-
 .. versionchanged:: 0.11
 
 If you're using Jinja2 templates, Waffle provides a Jinja2 extension
 (``waffle.jinja.WaffleExtension``) to :ref:`use Waffle directly from
-templates <templates-jinja>`. How you install this depends on which
-adapter you're using.
+templates <templates-jinja>`. The extension requires Jinja2 3.0 or later.
+How you install this depends on which adapter you're using.
 
 With django-jinja_, add the extension to the ``extensions`` list::
 
