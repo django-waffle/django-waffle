@@ -1,5 +1,5 @@
 from django.http import HttpResponse, StreamingHttpResponse
-from django.test import RequestFactory, TestCase
+from django.test import RequestFactory, TestCase, override_settings
 
 from waffle.middleware import WaffleMiddleware
 
@@ -53,3 +53,35 @@ class MiddlewareTests(TestCase):
         resp = self.middleware.process_response(self.request, resp)
         assert isinstance(resp, StreamingHttpResponse)
         assert resp.cookies['dwf_foo'].value == 'True'
+
+    def process_flag_and_testing_cookies(self):
+        self.request.waffles = {'foo': [True, False]}
+        self.request.waffle_tests = {'bar': True}
+        return self.middleware.process_response(self.request, HttpResponse())
+
+    def test_httponly_by_default(self):
+        resp = self.process_flag_and_testing_cookies()
+        assert resp.cookies['dwf_foo']['httponly'] is True
+        assert resp.cookies['dwft_bar']['httponly'] is True
+
+    @override_settings(WAFFLE_COOKIE_HTTPONLY=False)
+    def test_httponly_opt_out(self):
+        resp = self.process_flag_and_testing_cookies()
+        assert not resp.cookies['dwf_foo']['httponly']
+        assert not resp.cookies['dwft_bar']['httponly']
+        assert resp.cookies['dwf_foo']['secure'] is True
+
+    @override_settings(WAFFLE_SECURE=False)
+    def test_secure_independent_of_httponly(self):
+        resp = self.process_flag_and_testing_cookies()
+        assert not resp.cookies['dwf_foo']['secure']
+        assert resp.cookies['dwf_foo']['httponly'] is True
+
+    def test_testing_cookie_secure_by_default(self):
+        resp = self.process_flag_and_testing_cookies()
+        assert resp.cookies['dwft_bar']['secure'] is True
+
+    @override_settings(WAFFLE_SECURE=False)
+    def test_testing_cookie_secure_opt_out(self):
+        resp = self.process_flag_and_testing_cookies()
+        assert not resp.cookies['dwft_bar']['secure']
