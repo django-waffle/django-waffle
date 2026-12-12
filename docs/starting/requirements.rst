@@ -8,6 +8,12 @@ Waffle depends only on Django (except for :ref:`running Waffle's tests
 <about-contributing>`) but does require certain Django features.
 
 
+Python and Django
+=================
+
+Waffle supports Python 3.11 through 3.13 and Django 5.2, 6.0, and 6.1.
+
+
 User Models
 ===========
 
