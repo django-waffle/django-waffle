@@ -165,6 +165,22 @@ class WaffleTests(TestCase):
         response = process_request(request, views.flag_in_view)
         self.assertEqual(b'off', response.content)
 
+    def test_user_signal_clear(self):
+        """Test the per-user switch cache with clear."""
+        user = get_user_model().objects.create(username='foo')
+        flag = waffle.get_waffle_flag_model().objects.create(name='myflag')
+        flag.users.add(user)
+
+        request = get()
+        request.user = user
+        response = process_request(request, views.flag_in_view)
+        self.assertEqual(b'on', response.content)
+
+        # Unsetting the flag on a user should have an effect.
+        flag.users.clear()
+        response = process_request(request, views.flag_in_view)
+        self.assertEqual(b'off', response.content)
+
     def test_remove_from_user(self):
         """Same operation of `test_user` but performed with reverse relation"""
         user = get_user_model().objects.create(username='foo')
@@ -185,6 +201,21 @@ class WaffleTests(TestCase):
         # Unsetting the flag on a user should have an effect.
         user.flag_set.remove(flag)
         request.user = user
+        response = process_request(request, views.flag_in_view)
+        self.assertEqual(b'off', response.content)
+
+    def test_clear_from_user(self):
+        """Same operation of `test_user_signal_clear` but performed with reverse relation"""
+        user = get_user_model().objects.create(username='foo')
+        flag = waffle.get_waffle_flag_model().objects.create(name='myflag')
+        flag.users.add(user)
+
+        request = get()
+        request.user = user
+        response = process_request(request, views.flag_in_view)
+        self.assertEqual(b'on', response.content)
+
+        user.flag_set.clear()
         response = process_request(request, views.flag_in_view)
         self.assertEqual(b'off', response.content)
 
@@ -215,6 +246,25 @@ class WaffleTests(TestCase):
         response = process_request(request, views.flag_in_view)
         self.assertEqual(b'off', response.content)
 
+    def test_group_signal_clear(self):
+        """Test the per-group switch cache update when using clear."""
+        group = Group.objects.create(name='foo')
+        user = get_user_model().objects.create(username='bar')
+        user.groups.add(group)
+
+        flag = waffle.get_waffle_flag_model().objects.create(name='myflag')
+        flag.groups.add(group)
+
+        request = get()
+        request.user = user
+        response = process_request(request, views.flag_in_view)
+        self.assertEqual(b'on', response.content)
+
+        # Unsetting the flag on a group should have an effect.
+        flag.groups.clear()
+        response = process_request(request, views.flag_in_view)
+        self.assertEqual(b'off', response.content)
+
     def test_remove_from_group(self):
         """Same operation of `test_group` but performed with reverse relation"""
         group = Group.objects.create(name='foo')
@@ -239,6 +289,24 @@ class WaffleTests(TestCase):
         # Unsetting the flag on a group should have an effect.
         group.flag_set.remove(flag)
         request.user = user
+        response = process_request(request, views.flag_in_view)
+        self.assertEqual(b'off', response.content)
+
+    def test_clear_from_group(self):
+        """Same operation of `test_group_signal_clear` but performed with reverse relation"""
+        group = Group.objects.create(name='foo')
+        user = get_user_model().objects.create(username='bar')
+        user.groups.add(group)
+
+        flag = waffle.get_waffle_flag_model().objects.create(name='myflag')
+        flag.groups.add(group)
+
+        request = get()
+        request.user = user
+        response = process_request(request, views.flag_in_view)
+        self.assertEqual(b'on', response.content)
+
+        group.flag_set.clear()
         response = process_request(request, views.flag_in_view)
         self.assertEqual(b'off', response.content)
 
