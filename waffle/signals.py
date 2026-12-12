@@ -6,14 +6,23 @@ from waffle import get_waffle_flag_model
 
 @receiver(m2m_changed, sender=get_waffle_flag_model().users.through)
 @receiver(m2m_changed, sender=get_waffle_flag_model().groups.through)
-def flag_membership_changed(sender, instance, action, **kwargs):
-    if action in ('post_add', 'post_remove', 'post_clear'):
-        flag_model = get_waffle_flag_model()
+def flag_membership_changed(sender, instance, action, reverse, pk_set, **kwargs):
+    flag_model = get_waffle_flag_model()
 
-        # instance could be a flag or an instance of the related model
-        # https://docs.djangoproject.com/en/dev/ref/signals/#m2m-changed
-        if isinstance(instance, flag_model):
+    # https://docs.djangoproject.com/en/dev/ref/signals/#m2m-changed
+    if not reverse:
+        if action in ('post_add', 'post_remove', 'post_clear'):
             instance.flush()
-        else:
-            for flag in flag_model.objects.filter(pk__in=kwargs['pk_set']):
-                flag.flush()
+        return
+
+    if action in ('post_add', 'post_remove'):
+        flags = flag_model.objects.filter(pk__in=pk_set)
+    elif action == 'pre_clear':
+        # post_clear has no pk_set, so find the flags before their rows are deleted.
+        field = 'users' if sender is flag_model.users.through else 'groups'
+        flags = flag_model.objects.filter(**{field: instance})
+    else:
+        return
+
+    for flag in flags:
+        flag.flush()
