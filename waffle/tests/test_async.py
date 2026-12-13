@@ -3,6 +3,7 @@
 import asyncio
 import logging
 
+from asgiref.sync import sync_to_async
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser, Group
 from django.http import Http404, HttpResponse
@@ -226,6 +227,27 @@ class AsyncWaffleTests(TestCase):
         # By default, aflag_is_active should hit whatever it configured as the
         # read DB (so values will be stale if replication is lagged).
         assert not await waffle.aflag_is_active(request, 'myflag')
+
+    async def test_ais_active_for_user_matches_sync(self):
+        """ais_active_for_user and is_active_for_user agree for targeted users and groups."""
+        group = await Group.objects.acreate(name='foo')
+        user = await get_user_model().objects.acreate(username='foo')
+        await user.groups.aadd(group)
+
+        for everyone in (True, False, None):
+            user_flag = await waffle.get_waffle_flag_model().objects.acreate(
+                name=f'user_flag_{everyone}', everyone=everyone,
+            )
+            await user_flag.users.aadd(user)
+            group_flag = await waffle.get_waffle_flag_model().objects.acreate(
+                name=f'group_flag_{everyone}', everyone=everyone,
+            )
+            await group_flag.groups.aadd(group)
+
+            for flag in (user_flag, group_flag):
+                with self.subTest(flag=flag.name):
+                    expected = await sync_to_async(flag.is_active_for_user)(user)
+                    assert await flag.ais_active_for_user(user) == expected
 
 
 class AsyncBaseModelTests(TestCase):

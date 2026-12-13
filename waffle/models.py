@@ -595,7 +595,7 @@ class AbstractUserFlag(AbstractBaseFlag):
 
     async def ais_active_for_user(self, user: AbstractBaseUser) -> bool | None:
         is_active = super().is_active_for_user(user)
-        if is_active:
+        if is_active is not None:
             return is_active
 
         user_ids = await self._aget_user_ids()
