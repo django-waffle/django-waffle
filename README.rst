@@ -9,9 +9,9 @@ a number of ways.
 .. image:: https://github.com/django-waffle/django-waffle/actions/workflows/python-package.yml/badge.svg
    :target: https://github.com/django-waffle/django-waffle/actions/workflows/python-package.yml
    :alt: Build Status
-.. image:: https://badge.fury.io/py/django-waffle.svg
-   :target: https://badge.fury.io/py/django-waffle
-   :alt: PyPI status badge
+.. image:: https://img.shields.io/pypi/v/django-waffle
+   :target: https://pypi.org/project/django-waffle/
+   :alt: PyPI version
 .. image:: https://img.shields.io/readthedocs/waffle
    :target: https://app.readthedocs.org/projects/waffle
    :alt: Read the Docs
