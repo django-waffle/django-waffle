@@ -15,6 +15,7 @@ from unittest import mock
 import waffle
 from waffle.decorators import waffle_flag, waffle_switch
 from waffle.tests.base import TestCase
+from waffle.utils import get_cache
 
 
 DATABASES = {'default', 'readonly'}
@@ -294,6 +295,28 @@ class AsyncBaseModelTests(TestCase):
         # Second call hits CACHE_EMPTY branch
         result = await waffle.get_waffle_switch_model().aget_all()
         assert result == []
+
+    async def test_aget_all_batches_user_and_group_lookups(self):
+        """aget_all() fetches user/group ids with one aget_many(), so checking each flag needs no more cache gets."""
+        Flag = waffle.get_waffle_flag_model()
+        group = await Group.objects.acreate(name='foo')
+        user = await get_user_model().objects.acreate(username='bar')
+        await user.groups.aadd(group)
+        user_flag = await Flag.objects.acreate(name='user_flag')
+        await user_flag.users.aadd(user)
+        group_flag = await Flag.objects.acreate(name='group_flag')
+        await group_flag.groups.aadd(group)
+        cache = get_cache()
+        await cache.aclear()
+
+        with mock.patch.object(cache, 'aget_many', wraps=cache.aget_many) as aget_many:
+            flags = await Flag.aget_all()
+        aget_many.assert_called_once()
+
+        with mock.patch.object(cache, 'aget', wraps=cache.aget) as aget:
+            results = {flag.name: await flag.ais_active_for_user(user) for flag in flags}
+        aget.assert_not_called()
+        assert results == {'user_flag': True, 'group_flag': True}
 
     async def test_aflush(self):
         await waffle.get_waffle_switch_model().objects.acreate(name='flush_me', active=True)
