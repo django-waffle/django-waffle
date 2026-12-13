@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Awaitable, Callable
 from functools import wraps, WRAPPER_ASSIGNMENTS
 from typing import Any, TypeVar
+
+from asgiref.sync import iscoroutinefunction
 
 from django.http import Http404, HttpRequest, HttpResponse, HttpResponsePermanentRedirect, HttpResponseRedirect
 from django.http.response import HttpResponseBase
@@ -19,7 +20,7 @@ def waffle_flag(
     flag_name: str, redirect_to: Callable | str | None = None,
 ) -> Callable[[_ViewT], _ViewT]:
     def decorator(view: _ViewT) -> _ViewT:
-        if asyncio.iscoroutinefunction(view):
+        if iscoroutinefunction(view):
             @wraps(view, assigned=WRAPPER_ASSIGNMENTS)
             async def _async_wrapped_view(request, *args, **kwargs):
                 if flag_name.startswith('!'):
@@ -60,7 +61,7 @@ def waffle_switch(
     switch_name: str, redirect_to: Callable | str | None = None,
 ) -> Callable[[_ViewT], _ViewT]:
     def decorator(view: _ViewT) -> _ViewT:
-        if asyncio.iscoroutinefunction(view):
+        if iscoroutinefunction(view):
             @wraps(view, assigned=WRAPPER_ASSIGNMENTS)
             async def _async_wrapped_view(request, *args, **kwargs):
                 if switch_name.startswith('!'):
