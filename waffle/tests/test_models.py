@@ -134,6 +134,30 @@ class GetAllPrefetchTests(TestCase):
         self.assertEqual(flags['flag-g']._prefetched_group_ids, set())
         self.assertEqual(cache.get(self._user_cache_key('flag-g')), CACHE_EMPTY)
 
+    def test_prefetch_warms_cold_cache_with_one_query_per_relation(self):
+        """Cold user/group ids are fetched in one query per relation, not per flag."""
+        Flag = get_waffle_flag_model()
+        users = [User.objects.create_user(username=f'user-{i}') for i in range(3)]
+        groups = [Group.objects.create(name=f'group-{i}') for i in range(3)]
+        for i in range(5):
+            flag = Flag.objects.create(name=f'flag-bulk-{i}')
+            flag.users.add(*users[:i % 3])
+            flag.groups.add(*groups[:i % 3])
+        get_cache().clear()
+        flags = Flag.get_all_from_db()
+
+        with self.assertNumQueries(2):
+            prefetched = Flag._prefetch_user_group_ids(flags)
+
+        for i in range(5):
+            name = f'flag-bulk-{i}'
+            self.assertEqual(
+                prefetched[name]['_prefetched_user_ids'], {u.pk for u in users[:i % 3]}
+            )
+            self.assertEqual(
+                prefetched[name]['_prefetched_group_ids'], {g.pk for g in groups[:i % 3]}
+            )
+
     def test_prefetch_skips_warming_flags_with_everyone_set(self):
         """Flags with `everyone` set never need membership ids, so they aren't warmed."""
         Flag = get_waffle_flag_model()

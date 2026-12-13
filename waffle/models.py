@@ -393,6 +393,7 @@ class AbstractUserFlag(AbstractBaseFlag):
             (user_keys, '_prefetched_user_ids', 'users'),
             (group_keys, '_prefetched_group_ids', 'groups'),
         ]:
+            missing = []
             for flag, key in zip(flags, keys):
                 if key in cached:
                     val = cached[key]
@@ -400,12 +401,33 @@ class AbstractUserFlag(AbstractBaseFlag):
                 elif flag.everyone is None:
                     # everyone True/False short-circuits is_active before the
                     # membership check, so only warm flags where it's unset.
-                    ids = set(getattr(flag, relation).all().values_list('pk', flat=True))
+                    missing.append((flag, key))
+            if missing:
+                fetched = cls._fetch_relation_ids(relation, [flag for flag, _ in missing])
+                for flag, key in missing:
+                    ids = fetched.get(flag.pk, set())
                     result.setdefault(flag.name, {})[attr] = ids
                     to_cache[key] = ids if ids else CACHE_EMPTY
         if to_cache:
             cache.set_many(to_cache)
         return result
+
+    @classmethod
+    def _fetch_relation_ids(cls, relation: str, flags: list) -> dict[Any, set]:
+        """Fetch related ids for many flags in one query."""
+        flag_pks = [f.pk for f in flags]
+        db = router.db_for_read(cls, instance=flags[0])
+        # Skip flags with no related rows, so we don't get (pk, None) back.
+        has_related = {f'{relation}__isnull': False}
+        rows = (
+            cls.objects.using(db)
+            .filter(pk__in=flag_pks, **has_related)
+            .values_list('pk', relation)
+        )
+        ids: dict[Any, set] = {}
+        for flag_pk, related_pk in rows:
+            ids.setdefault(flag_pk, set()).add(related_pk)
+        return ids
 
     def _get_user_ids(self) -> set[Any]:
         if self._prefetched_user_ids is not None:
