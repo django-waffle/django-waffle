@@ -1,9 +1,8 @@
 """Tests for async API (aflag_is_active, aswitch_is_active, asample_is_active) and async decorator support."""
 
-import asyncio
 import logging
 
-from asgiref.sync import sync_to_async
+from asgiref.sync import iscoroutinefunction, sync_to_async
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser, Group
 from django.http import Http404, HttpResponse
@@ -14,6 +13,7 @@ from unittest import mock
 
 import waffle
 from waffle.decorators import waffle_flag, waffle_switch
+from waffle.middleware import WaffleMiddleware
 from waffle.tests.base import TestCase
 from waffle.utils import get_cache
 
@@ -222,12 +222,17 @@ class AsyncWaffleTests(TestCase):
 
     @override_settings(DATABASE_ROUTERS=['waffle.tests.base.ReplicationRouter'])
     async def test_read_from_write_db(self):
-        await waffle.get_waffle_flag_model().objects.acreate(name='myflag', everyone=True)
+        flag = await waffle.get_waffle_flag_model().objects.acreate(name='myflag', everyone=True)
 
         request = get()
         # By default, aflag_is_active should hit whatever it configured as the
         # read DB (so values will be stale if replication is lagged).
         assert not await waffle.aflag_is_active(request, 'myflag')
+
+        with override_settings(WAFFLE_READ_FROM_WRITE_DB=True):
+            # Save the flag again to flush the cache.
+            await flag.asave()
+            assert await waffle.aflag_is_active(request, 'myflag')
 
     async def test_ais_active_for_user_matches_sync(self):
         """ais_active_for_user and is_active_for_user agree for targeted users and groups."""
@@ -317,6 +322,34 @@ class AsyncBaseModelTests(TestCase):
             results = {flag.name: await flag.ais_active_for_user(user) for flag in flags}
         aget.assert_not_called()
         assert results == {'user_flag': True, 'group_flag': True}
+
+    async def test_aget_all_no_flags_skips_user_and_group_lookups(self):
+        cache = get_cache()
+        with mock.patch.object(cache, 'aget_many', wraps=cache.aget_many) as aget_many:
+            assert await waffle.get_waffle_flag_model().aget_all() == []
+        aget_many.assert_not_called()
+
+    async def test_aget_all_reuses_warm_user_and_group_cache(self):
+        Flag = waffle.get_waffle_flag_model()
+        user = await get_user_model().objects.acreate(username='foo')
+        flag = await Flag.objects.acreate(name='user_flag')
+        await flag.users.aadd(user)
+        await Flag.aget_all()
+
+        cache = get_cache()
+        with mock.patch.object(cache, 'aset_many', wraps=cache.aset_many) as aset_many:
+            flags = await Flag.aget_all()
+        aset_many.assert_not_called()
+        assert await flags[0].ais_active_for_user(user)
+
+    @override_settings(
+        DATABASE_ROUTERS=['waffle.tests.base.ReplicationRouter'],
+        WAFFLE_READ_FROM_WRITE_DB=True,
+    )
+    async def test_aget_all_read_from_write_db(self):
+        await waffle.get_waffle_switch_model().objects.acreate(name='s1', active=True)
+        result = await waffle.get_waffle_switch_model().aget_all()
+        assert [s.name for s in result] == ['s1']
 
     async def test_aflush(self):
         await waffle.get_waffle_switch_model().objects.acreate(name='flush_me', active=True)
@@ -537,6 +570,32 @@ class AsyncDecoratorTests(TestCase):
         response = await my_view(request)
         self.assertEqual(response.status_code, 200)
 
+    async def test_waffle_switch_async_view_redirect(self):
+        @waffle_switch('foo', redirect_to='foo_view')
+        async def my_view(request):
+            return HttpResponse('foo')
+
+        response = await my_view(get())
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, '/foo_view')
+
+        await waffle.get_waffle_switch_model().objects.acreate(name='foo', active=True)
+        response = await my_view(get())
+        self.assertEqual(response.status_code, 200)
+
+    async def test_waffle_flag_async_view_redirect(self):
+        @waffle_flag('foo', redirect_to='foo_view')
+        async def my_view(request):
+            return HttpResponse('foo')
+
+        response = await my_view(get())
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, '/foo_view')
+
+        await waffle.get_waffle_flag_model().objects.acreate(name='foo', everyone=True)
+        response = await my_view(get())
+        self.assertEqual(response.status_code, 200)
+
     def test_decorator_preserves_coroutine_status(self):
         """Decorated async views should remain coroutine functions."""
         @waffle_flag('foo')
@@ -547,8 +606,8 @@ class AsyncDecoratorTests(TestCase):
         async def async_switch_view(request):
             pass
 
-        assert asyncio.iscoroutinefunction(async_flag_view)
-        assert asyncio.iscoroutinefunction(async_switch_view)
+        assert iscoroutinefunction(async_flag_view)
+        assert iscoroutinefunction(async_switch_view)
 
     def test_decorator_preserves_sync_status(self):
         """Decorated sync views should remain non-coroutine functions."""
@@ -560,5 +619,24 @@ class AsyncDecoratorTests(TestCase):
         def sync_switch_view(request):
             pass
 
-        assert not asyncio.iscoroutinefunction(sync_flag_view)
-        assert not asyncio.iscoroutinefunction(sync_switch_view)
+        assert not iscoroutinefunction(sync_flag_view)
+        assert not iscoroutinefunction(sync_switch_view)
+
+
+class AsyncMiddlewareTests(TestCase):
+    """Async request path of WaffleMiddleware."""
+
+    async def test_async_get_response_sets_cookies(self):
+        async def get_response(request):
+            request.waffles = {'foo': [True, False]}
+            return HttpResponse()
+
+        middleware = WaffleMiddleware(get_response)
+        assert iscoroutinefunction(middleware)
+
+        response = await middleware(get())
+        assert response.cookies['dwf_foo'].value == 'True'
+
+    def test_get_response_required(self):
+        with self.assertRaises(ValueError):
+            WaffleMiddleware(None)
