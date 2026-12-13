@@ -26,6 +26,49 @@ Switches can be administered through the Django `admin site`_ or the
 .. _admin site: https://docs.djangoproject.com/en/dev/ref/contrib/admin/
 
 
+Creating Switches in a Data Migration
+=====================================
+
+To give every environment the same initial switches, add a data migration
+to your app. For example, run ``python manage.py makemigrations --empty shop``
+and edit the generated migration. Keep the dependencies Django generated
+for your app and add a dependency on the migration that creates the Switch
+model.
+
+.. code-block:: python
+
+    from django.db import migrations
+
+
+    def create_switches(apps, schema_editor):
+        Switch = apps.get_model("waffle", "Switch")
+        switches = Switch.objects.using(schema_editor.connection.alias)
+        switches.get_or_create(
+            name="new_checkout",
+            defaults={"active": False, "note": "Use the new checkout page."},
+        )
+
+
+    class Migration(migrations.Migration):
+        dependencies = [
+            ("shop", "0001_initial"),
+            ("waffle", "0001_initial"),
+        ]
+        operations = [
+            migrations.RunPython(create_switches, migrations.RunPython.noop),
+        ]
+
+
+Run ``python manage.py migrate`` in each environment. If an administrator
+has already created ``new_checkout``, ``get_or_create`` leaves its current
+state and note unchanged. Reversing the migration also leaves the switch
+in place, since it may have existed before the migration ran.
+
+This example uses the default Switch model. For a
+:ref:`custom Switch model <types-custom-switch-models>`, use its app label
+and model name in ``apps.get_model()`` and depend on its migration instead.
+
+
 Switch Methods
 ==============
 
