@@ -95,6 +95,16 @@ def switched_view_with_args_with_valid_url_name(request, some_number):
     return HttpResponse(f'foo with {some_number}')
 
 
+@waffle_switch('foo', redirect_to=foo_view, forward_args=False)
+def switched_view_with_args_with_redirect_without_forwarding(request, some_number):
+    return HttpResponse(f'foo with {some_number}')
+
+
+@waffle_switch('foo', redirect_to='foo_view', forward_args=False)
+def switched_view_with_args_with_url_name_without_forwarding(request, some_number):
+    return HttpResponse(f'foo with {some_number}')
+
+
 @waffle_switch('foo', redirect_to='invalid_view')
 def switched_view_with_invalid_redirect(request):
     return HttpResponse('foo')
@@ -117,6 +127,16 @@ def flagged_view_with_args_with_valid_redirect(request, some_number):
 
 @waffle_flag('foo', redirect_to='foo_view_with_args')
 def flagged_view_with_args_with_valid_url_name(request, some_number):
+    return HttpResponse(f'foo with {some_number}')
+
+
+@waffle_flag('foo', redirect_to=foo_view, forward_args=False)
+def flagged_view_with_args_with_redirect_without_forwarding(request, some_number):
+    return HttpResponse(f'foo with {some_number}')
+
+
+@waffle_flag('foo', redirect_to='foo_view', forward_args=False)
+def flagged_view_with_args_with_url_name_without_forwarding(request, some_number):
     return HttpResponse(f'foo with {some_number}')
 
 

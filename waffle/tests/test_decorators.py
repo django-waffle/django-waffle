@@ -116,3 +116,31 @@ class DecoratorTests(TestCase):
         get_waffle_flag_model().objects.create(name='foo', everyone=True)
         resp = self.client.get('/flagged_view_with_invalid_redirect')
         self.assertEqual(200, resp.status_code)
+
+    def test_switch_redirects_to_view_without_forwarding_args(self):
+        resp = self.client.get('/switched_view_with_args_with_redirect_without_forwarding/1/')
+        self.assertRedirects(resp, '/foo_view')
+        get_waffle_switch_model().objects.create(name='foo', active=True)
+        resp = self.client.get('/switched_view_with_args_with_redirect_without_forwarding/1/')
+        self.assertContains(resp, 'foo with 1')
+
+    def test_switch_redirects_to_named_view_without_forwarding_args(self):
+        resp = self.client.get('/switched_view_with_args_with_url_name_without_forwarding/1/')
+        self.assertRedirects(resp, '/foo_view')
+        get_waffle_switch_model().objects.create(name='foo', active=True)
+        resp = self.client.get('/switched_view_with_args_with_url_name_without_forwarding/1/')
+        self.assertContains(resp, 'foo with 1')
+
+    def test_flag_redirects_to_view_without_forwarding_args(self):
+        resp = self.client.get('/flagged_view_with_args_with_redirect_without_forwarding/1/')
+        self.assertRedirects(resp, '/foo_view')
+        get_waffle_flag_model().objects.create(name='foo', everyone=True)
+        resp = self.client.get('/flagged_view_with_args_with_redirect_without_forwarding/1/')
+        self.assertContains(resp, 'foo with 1')
+
+    def test_flag_redirects_to_named_view_without_forwarding_args(self):
+        resp = self.client.get('/flagged_view_with_args_with_url_name_without_forwarding/1/')
+        self.assertRedirects(resp, '/foo_view')
+        get_waffle_flag_model().objects.create(name='foo', everyone=True)
+        resp = self.client.get('/flagged_view_with_args_with_url_name_without_forwarding/1/')
+        self.assertContains(resp, 'foo with 1')
