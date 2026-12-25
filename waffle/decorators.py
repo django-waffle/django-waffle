@@ -16,6 +16,7 @@ _ViewT = TypeVar("_ViewT", bound=Callable[..., HttpResponseBase])
 
 def waffle_flag(
     flag_name: str, redirect_to: Callable | str | None = None,
+    *, forward_args: bool = True,
 ) -> Callable[[_ViewT], _ViewT]:
     def decorator(view: _ViewT) -> _ViewT:
         @wraps(view, assigned=WRAPPER_ASSIGNMENTS)
@@ -26,7 +27,10 @@ def waffle_flag(
                 active = flag_is_active(request, flag_name)
 
             if not active:
-                response_to_redirect_to = get_response_to_redirect(redirect_to, *args, **kwargs)
+                if forward_args:
+                    response_to_redirect_to = get_response_to_redirect(redirect_to, *args, **kwargs)
+                else:
+                    response_to_redirect_to = get_response_to_redirect(redirect_to)
                 if response_to_redirect_to:
                     return response_to_redirect_to
                 else:
@@ -39,6 +43,7 @@ def waffle_flag(
 
 def waffle_switch(
     switch_name: str, redirect_to: Callable | str | None = None,
+    *, forward_args: bool = True,
 ) -> Callable[[_ViewT], _ViewT]:
     def decorator(view: _ViewT) -> _ViewT:
         @wraps(view, assigned=WRAPPER_ASSIGNMENTS)
@@ -49,7 +54,10 @@ def waffle_switch(
                 active = switch_is_active(switch_name)
 
             if not active:
-                response_to_redirect_to = get_response_to_redirect(redirect_to, *args, **kwargs)
+                if forward_args:
+                    response_to_redirect_to = get_response_to_redirect(redirect_to, *args, **kwargs)
+                else:
+                    response_to_redirect_to = get_response_to_redirect(redirect_to)
                 if response_to_redirect_to:
                     return response_to_redirect_to
                 else:

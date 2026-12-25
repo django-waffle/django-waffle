@@ -45,6 +45,23 @@ Switches
     def myotherview(request):
         pass
 
+Redirecting without the view's arguments
+========================================
+
+By default, the arguments of the decorated view are also used to build
+the URL to redirect to, so the target must accept the same arguments. If
+it doesn't, no URL can be found and the decorator returns a 404.
+
+To redirect to a view that takes no arguments, pass
+``forward_args=False``. Both ``waffle_flag`` and ``waffle_switch``
+support this.
+
+::
+
+    @waffle_flag('flag_name', 'url_name_to_redirect_to', forward_args=False)
+    def myview(request, some_arg):
+        pass
+
 Inverting Decorators
 ====================
 
