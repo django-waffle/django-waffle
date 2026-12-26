@@ -96,29 +96,50 @@ class BaseModel(models.Model):
             objects = objects.using(router.db_for_write(cls))
         return list(objects.all())
 
-    def flush(self) -> None:
-        cache = get_cache()
-        keys = [
-            self._cache_key(self.name),
+    def get_flush_keys(self, name: str | None = None) -> list[str]:
+        return [
+            self._cache_key(name or self.name),
             get_setting(self.ALL_CACHE_KEY),
         ]
-        cache.delete_many(keys)
+
+    def flush(self, *names: str) -> None:
+        cache = get_cache()
+        keys: list[str] = []
+        for name in names or (self.name,):
+            keys.extend(self.get_flush_keys(name))
+        cache.delete_many(list(dict.fromkeys(keys)))
+
+    def _get_stored_name(self) -> str | None:
+        if not self.pk:
+            return None
+        return (
+            type(self).objects.filter(pk=self.pk)
+            .values_list('name', flat=True)
+            .first()
+        )
+
+    def _flush_names(self, stored_name: str | None) -> None:
+        names = tuple(
+            dict.fromkeys(
+                name for name in (stored_name, self.name) if name
+            )
+        )
+        if hasattr(transaction, 'on_commit'):
+            transaction.on_commit(lambda: self.flush(*names))
+        else:
+            self.flush(*names)
 
     def save(self, *args: Any, **kwargs: Any) -> None:
+        stored_name = self._get_stored_name()
         self.modified = timezone.now()
         ret = super().save(*args, **kwargs)
-        if hasattr(transaction, 'on_commit'):
-            transaction.on_commit(self.flush)
-        else:
-            self.flush()
+        self._flush_names(stored_name)
         return ret
 
     def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
+        stored_name = self._get_stored_name()
         ret = super().delete(*args, **kwargs)
-        if hasattr(transaction, 'on_commit'):
-            transaction.on_commit(self.flush)
-        else:
-            self.flush()
+        self._flush_names(stored_name)
         return ret
 
 
@@ -215,19 +236,6 @@ class AbstractBaseFlag(BaseModel):
         abstract = True
         verbose_name = _('Flag')
         verbose_name_plural = _('Flags')
-
-    def flush(self) -> None:
-        cache = get_cache()
-        keys = self.get_flush_keys()
-        cache.delete_many(keys)
-
-    def get_flush_keys(self, flush_keys: list[str] | None = None) -> list[str]:
-        flush_keys = flush_keys or []
-        flush_keys.extend([
-            self._cache_key(self.name),
-            get_setting('ALL_FLAGS_CACHE_KEY'),
-        ])
-        return flush_keys
 
     def is_active_for_user(self, user: AbstractBaseUser) -> bool | None:
         # According to the docs, everyone should override all the other settings
@@ -360,11 +368,12 @@ class AbstractUserFlag(AbstractBaseFlag):
         verbose_name = _('Flag')
         verbose_name_plural = _('Flags')
 
-    def get_flush_keys(self, flush_keys: list[str] | None = None) -> list[str]:
-        flush_keys = super().get_flush_keys(flush_keys)
+    def get_flush_keys(self, name: str | None = None) -> list[str]:
+        flush_keys = super().get_flush_keys(name)
+        name = name or self.name
         flush_keys.extend([
-            keyfmt(get_setting('FLAG_USERS_CACHE_KEY'), self.name),
-            keyfmt(get_setting('FLAG_GROUPS_CACHE_KEY'), self.name),
+            keyfmt(get_setting('FLAG_USERS_CACHE_KEY'), name),
+            keyfmt(get_setting('FLAG_GROUPS_CACHE_KEY'), name),
         ])
         return flush_keys
 
