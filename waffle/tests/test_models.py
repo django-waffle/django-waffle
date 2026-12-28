@@ -212,3 +212,13 @@ class RenameCacheTests(TransactionTestCase):
 
         self.assertIsNone(Sample.get('old-sample').pk)
         self.assertEqual(Sample.get('new-sample').pk, sample.pk)
+
+        def test_flush_and_get_flush_keys_keep_original_signatures(self):
+                # Backwards compatibility: flush() takes no arguments and
+                # get_flush_keys() still accepts an existing list to extend.
+            Flag = get_waffle_flag_model()
+            flag = Flag.objects.create(name='compat-flag', everyone=True)
+            keys = flag.get_flush_keys(['pre-existing-key'])
+            self.assertEqual(keys[0], 'pre-existing-key')
+            self.assertGreater(len(keys), 1)
+            flag.flush()
