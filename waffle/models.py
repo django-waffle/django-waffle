@@ -29,6 +29,9 @@ _BaseModelType = TypeVar("_BaseModelType", bound="BaseModel")
 
 
 class BaseModel(models.Model):
+    # Defined as a CharField by each concrete subclass.
+    name: str
+
     SINGLE_CACHE_KEY = ''
     ALL_CACHE_KEY = ''
 
@@ -95,52 +98,76 @@ class BaseModel(models.Model):
         if get_setting('READ_FROM_WRITE_DB'):
             objects = objects.using(router.db_for_write(cls))
         return list(objects.all())
+    
+        def flush(self) -> None:
+            cache = get_cache()
+            keys = [
+                self._cache_key(self.name),
+                get_setting(self.ALL_CACHE_KEY),
+            ]
+            cache.delete_many(keys)
 
-    def get_flush_keys(self, name: str | None = None) -> list[str]:
-        return [
-            self._cache_key(name or self.name),
-            get_setting(self.ALL_CACHE_KEY),
-        ]
+        def _stored_name(self, using: str | None = None) -> str | None:
+            """Return the name currently stored in the database, if any.
 
-    def flush(self, *names: str) -> None:
-        cache = get_cache()
-        keys: list[str] = []
-        for name in names or (self.name,):
-            keys.extend(self.get_flush_keys(name))
-        cache.delete_many(list(dict.fromkeys(keys)))
-
-    def _get_stored_name(self) -> str | None:
-        if not self.pk:
-            return None
-        return (
-            type(self).objects.filter(pk=self.pk)
-            .values_list('name', flat=True)
-            .first()
-        )
-
-    def _flush_names(self, stored_name: str | None) -> None:
-        names = tuple(
-            dict.fromkeys(
+            Cache keys are derived from the name, so renaming an object must
+            also flush the cache entries stored under its previous name.
+            """
+            if not self.pk:
+                return None
+            objects = type(self).objects
+            db = using or self._state.db
+            if db:
+                objects = objects.using(db)
+            return objects.filter(pk=self.pk).values_list('name', flat=True).first()
+    
+        def _flush_on_commit(
+            self, names: tuple[str, ...], using: str | None = None
+        ) -> None:
+            def flush() -> None:
+                # Call flush() once per name, with self.name set to that name,
+                # so subclasses overriding flush()/get_flush_keys() with the
+                # original no-argument/list signatures keep working and also
+                # flush their extra keys for the old name after a rename.
+                current_name: str = self.name
+                try:
+                    for name in names or (current_name,):
+                        self.name = name
+                        self.flush()
+                finally:
+                    self.name = current_name
+    
+            if hasattr(transaction, 'on_commit'):
+                transaction.on_commit(flush, using=using or self._state.db)
+            else:
+                flush()
+    
+        def save(self, *args: Any, **kwargs: Any) -> None:
+            # Model.save(force_insert, force_update, using, update_fields)
+            using = kwargs.get('using')
+            if using is None and len(args) > 2:
+                using = args[2]
+            stored_name = self._stored_name(using=using)
+            self.modified = timezone.now()
+            ret = super().save(*args, **kwargs)
+            names = tuple(dict.fromkeys(
                 name for name in (stored_name, self.name) if name
-            )
-        )
-        if hasattr(transaction, 'on_commit'):
-            transaction.on_commit(lambda: self.flush(*names))
-        else:
-            self.flush(*names)
-
-    def save(self, *args: Any, **kwargs: Any) -> None:
-        stored_name = self._get_stored_name()
-        self.modified = timezone.now()
-        ret = super().save(*args, **kwargs)
-        self._flush_names(stored_name)
-        return ret
-
-    def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
-        stored_name = self._get_stored_name()
-        ret = super().delete(*args, **kwargs)
-        self._flush_names(stored_name)
-        return ret
+            ))
+            self._flush_on_commit(names, using=using)
+            return ret
+    
+        def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
+            # Model.delete(using, keep_parents)
+            using = kwargs.get('using')
+            if using is None and args:
+                using = args[0]
+            stored_name = self._stored_name(using=using)
+            ret = super().delete(*args, **kwargs)
+            names = tuple(dict.fromkeys(
+                name for name in (stored_name, self.name) if name
+            ))
+            self._flush_on_commit(names, using=using)
+            return ret
 
 
 def set_flag(request: HttpRequest, flag_name: str, active: bool | None = True, session_only: bool = False) -> None:
@@ -236,6 +263,19 @@ class AbstractBaseFlag(BaseModel):
         abstract = True
         verbose_name = _('Flag')
         verbose_name_plural = _('Flags')
+
+    def flush(self) -> None:
+        cache = get_cache()
+        keys = self.get_flush_keys()
+        cache.delete_many(keys)
+        
+    def get_flush_keys(self, flush_keys: list[str] | None = None) -> list[str]:
+        flush_keys = flush_keys or []
+        flush_keys.extend([
+            self._cache_key(self.name),
+            get_setting('ALL_FLAGS_CACHE_KEY'),
+            ])
+        return flush_keys
 
     def is_active_for_user(self, user: AbstractBaseUser) -> bool | None:
         # According to the docs, everyone should override all the other settings
@@ -368,14 +408,13 @@ class AbstractUserFlag(AbstractBaseFlag):
         verbose_name = _('Flag')
         verbose_name_plural = _('Flags')
 
-    def get_flush_keys(self, name: str | None = None) -> list[str]:
-        flush_keys = super().get_flush_keys(name)
-        name = name or self.name
+    def get_flush_keys(self, flush_keys: list[str] | None = None) -> list[str]:
+        flush_keys = super().get_flush_keys(flush_keys)
         flush_keys.extend([
-            keyfmt(get_setting('FLAG_USERS_CACHE_KEY'), name),
-            keyfmt(get_setting('FLAG_GROUPS_CACHE_KEY'), name),
-        ])
-        return flush_keys
+                keyfmt(get_setting('FLAG_USERS_CACHE_KEY'), self.name),
+                keyfmt(get_setting('FLAG_GROUPS_CACHE_KEY'), self.name),
+            ])
+            return flush_keys
 
     @classmethod
     def get_all(cls):
