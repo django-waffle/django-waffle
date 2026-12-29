@@ -1,7 +1,7 @@
 from unittest import mock
 
 from django.contrib.auth.models import Group, User
-from django.test import TestCase
+from django.test import TestCase, TransactionTestCase
 
 from waffle import (
     get_waffle_flag_model,
@@ -171,3 +171,54 @@ class GetAllPrefetchTests(TestCase):
         with mock.patch.object(cache, 'get_many', wraps=cache.get_many) as spy:
             Flag._prefetch_user_group_ids([])
             spy.assert_not_called()
+
+
+class RenameCacheTests(TransactionTestCase):
+    """Renaming must flush cache entries stored under the old name."""
+
+    def setUp(self):
+        super().setUp()
+        get_cache().clear()
+
+    def test_renamed_flag_is_not_served_from_cache_under_old_name(self):
+        Flag = get_waffle_flag_model()
+        flag = Flag.objects.create(name='old-flag', everyone=True)
+        self.assertEqual(Flag.get('old-flag').pk, flag.pk)
+
+        flag.name = 'new-flag'
+        flag.save()
+
+        self.assertIsNone(Flag.get('old-flag').pk)
+        self.assertEqual(Flag.get('new-flag').pk, flag.pk)
+
+    def test_renamed_switch_is_not_served_from_cache_under_old_name(self):
+        Switch = get_waffle_switch_model()
+        switch = Switch.objects.create(name='old-switch', active=True)
+        self.assertEqual(Switch.get('old-switch').pk, switch.pk)
+
+        switch.name = 'new-switch'
+        switch.save()
+
+        self.assertIsNone(Switch.get('old-switch').pk)
+        self.assertEqual(Switch.get('new-switch').pk, switch.pk)
+
+    def test_renamed_sample_is_not_served_from_cache_under_old_name(self):
+        Sample = get_waffle_sample_model()
+        sample = Sample.objects.create(name='old-sample', percent=100)
+        self.assertEqual(Sample.get('old-sample').pk, sample.pk)
+
+        sample.name = 'new-sample'
+        sample.save()
+
+        self.assertIsNone(Sample.get('old-sample').pk)
+        self.assertEqual(Sample.get('new-sample').pk, sample.pk)
+
+        def test_flush_and_get_flush_keys_keep_original_signatures(self):
+                # Backwards compatibility: flush() takes no arguments and
+                # get_flush_keys() still accepts an existing list to extend.
+            Flag = get_waffle_flag_model()
+            flag = Flag.objects.create(name='compat-flag', everyone=True)
+            keys = flag.get_flush_keys(['pre-existing-key'])
+            self.assertEqual(keys[0], 'pre-existing-key')
+            self.assertGreater(len(keys), 1)
+            flag.flush()
