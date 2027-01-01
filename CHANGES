@@ -2,6 +2,10 @@
 Waffle Changelog
 ================
 
+Unreleased
+==========
+- Fixed ``get_all()`` cache keys ignoring ``WAFFLE_CACHE_PREFIX`` (and the Waffle version), so sites sharing a cache could read each other's flag, switch and sample lists
+
 v6.0.0
 ======
 - [BREAKING] Dropped support for Django 4.2, 5.0, and 5.1 (#567, #600)
