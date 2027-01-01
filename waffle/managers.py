@@ -2,7 +2,7 @@ from typing import TYPE_CHECKING, Any, Generic, TypeVar
 
 from django.db import models
 
-from waffle.utils import get_setting, get_cache
+from waffle.utils import get_setting, get_cache, keyfmt
 
 
 if TYPE_CHECKING:
@@ -20,7 +20,7 @@ class BaseManager(models.Manager, Generic[_BaseModelType]):
     def create(self, *args: Any, **kwargs: Any) -> _BaseModelType:
         cache = get_cache()
         ret = super().create(*args, **kwargs)
-        cache_key = get_setting(self.KEY_SETTING)
+        cache_key = keyfmt(get_setting(self.KEY_SETTING))
         cache.delete(cache_key)
         return ret
 
