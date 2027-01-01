@@ -378,6 +378,19 @@ class WaffleTests(TestCase):
         assert 'dwf_myflag' in response.cookies
 
     @mock.patch.object(random, 'uniform')
+    def test_percent_without_user(self, uniform):
+        """Percent flags evaluate even when the request has no user.
+
+        Without AuthenticationMiddleware there is no request.user; that
+        must not short-circuit percent evaluation to False.
+        """
+        waffle.get_waffle_flag_model().objects.create(name='myflag', percent='50.0')
+        request = get()
+        del request.user
+        uniform.return_value = '10'  # < 50. Flag is True.
+        assert waffle.flag_is_active(request, 'myflag')
+
+    @mock.patch.object(random, 'uniform')
     def test_reroll(self, uniform):
         """Even without a cookie, calling flag_is_active twice should return
         the same value."""
