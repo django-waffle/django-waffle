@@ -249,7 +249,7 @@ class AbstractBaseFlag(BaseModel):
         user = getattr(request, "user", None)
         if user:
             return self.is_active_for_user(user)
-        return False
+        return None
 
     def _is_active_for_language(self, request: HttpRequest) -> bool | None:
         if self.languages:
