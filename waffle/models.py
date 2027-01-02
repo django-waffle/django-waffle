@@ -46,6 +46,14 @@ class BaseModel(models.Model):
         return keyfmt(get_setting(cls.SINGLE_CACHE_KEY), name)
 
     @classmethod
+    def _all_cache_key(cls) -> str:
+        # Like _cache_key(), this goes through keyfmt() so the
+        # WAFFLE_CACHE_PREFIX and version are honoured. Using the raw
+        # setting value would collide between sites sharing a cache
+        # and would not be invalidated by a prefix change.
+        return keyfmt(get_setting(cls.ALL_CACHE_KEY))
+
+    @classmethod
     def get(cls: type[_BaseModelType], name: str) -> _BaseModelType:
         cache = get_cache()
         cache_key = cls._cache_key(name)
@@ -74,7 +82,7 @@ class BaseModel(models.Model):
     @classmethod
     def get_all(cls: type[_BaseModelType]) -> list[_BaseModelType]:
         cache = get_cache()
-        cache_key = get_setting(cls.ALL_CACHE_KEY)
+        cache_key = cls._all_cache_key()
         cached = cache.get(cache_key)
         if cached == CACHE_EMPTY:
             return []
@@ -100,7 +108,7 @@ class BaseModel(models.Model):
         cache = get_cache()
         keys = [
             self._cache_key(self.name),
-            get_setting(self.ALL_CACHE_KEY),
+            self._all_cache_key(),
         ]
         cache.delete_many(keys)
 
@@ -225,7 +233,7 @@ class AbstractBaseFlag(BaseModel):
         flush_keys = flush_keys or []
         flush_keys.extend([
             self._cache_key(self.name),
-            get_setting('ALL_FLAGS_CACHE_KEY'),
+            self._all_cache_key(),
         ])
         return flush_keys
 

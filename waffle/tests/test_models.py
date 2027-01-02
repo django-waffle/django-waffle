@@ -32,6 +32,24 @@ class ModelsTests(TestCase):
             get_waffle_sample_model().objects.get_by_natural_key("test-sample"), sample
         )
 
+    def test_get_all_cache_key_uses_cache_prefix(self):
+        # The "all" cache key must go through keyfmt() like the
+        # single-object keys, so WAFFLE_CACHE_PREFIX separates sites
+        # sharing a cache instead of all using the raw 'flags:all'.
+        Flag = get_waffle_flag_model()
+        flag = Flag.objects.create(name='test-flag', everyone=True)
+        cache = get_cache()
+        cache.clear()
+
+        Flag.get_all()
+
+        self.assertIsNone(cache.get(get_setting(Flag.ALL_CACHE_KEY)))
+        prefixed_key = keyfmt(get_setting(Flag.ALL_CACHE_KEY))
+        self.assertIsNotNone(cache.get(prefixed_key))
+
+        flag.flush()
+        self.assertIsNone(cache.get(prefixed_key))
+
     def test_flag_is_not_active_for_none_requests(self):
         flag = get_waffle_flag_model().objects.create(name='test-flag')
         self.assertEqual(flag.is_active(None), False)
@@ -157,7 +175,7 @@ class GetAllPrefetchTests(TestCase):
         cache = get_cache()
         cache.set(self._user_cache_key('flag-f'), CACHE_EMPTY)
         cache.set(self._group_cache_key('flag-f'), CACHE_EMPTY)
-        cache.delete(get_setting(Flag.ALL_CACHE_KEY))
+        cache.delete(keyfmt(get_setting(Flag.ALL_CACHE_KEY)))
 
         flags = Flag.get_all()
         self.assertEqual(len(flags), 1)
